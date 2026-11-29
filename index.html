@@ -29,6 +29,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .wrap{max-width:900px;margin:0 auto}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .top p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.ident{display:flex;align-items:center;gap:12px}
+.logo{height:48px;max-width:120px;object-fit:contain;border-radius:8px;background:#fff;padding:4px}
+.logo-big{height:72px;max-width:200px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;display:block;margin:8px 0}
 .gear{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:14px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin-top:16px}
 .stat{background:var(--card);border-radius:12px;padding:10px 12px}
@@ -95,6 +98,7 @@ nav button.on b{color:var(--mag)}
 <main><div class="wrap" id="view"><p class="msg">Chargement…</p></div></main>
 <nav id="nav"></nav>
 <input type="file" id="filePhoto" accept="image/*" multiple hidden>
+<input type="file" id="fileLogo" accept="image/png,image/jpeg,image/webp" hidden>
 <input type="file" id="fileImport" accept=".json,application/json" hidden>
 <script>
 {
@@ -205,7 +209,7 @@ function rendreEntete() {
   const R = S.reglages, mois = today().slice(0, 7);
   const enPanne = liste("eq").filter(e => e.etat === "En panne" || e.etat === "Hors service").length;
   const attente = liste("dev").filter(d => d.statut === "Envoyé").reduce((s, d) => s + totauxDevis(d).ttc, 0);
-  $("#head").innerHTML = `<div class="top"><div><h1>${esc(R.entreprise || "Sécu Terrain")}</h1><p>Rapports, devis et inventaire${modeLocal ? " · données sur cet appareil" : ""}</p></div>
+  $("#head").innerHTML = `<div class="top"><div class="ident">${R.logo ? `<img class="logo" src="${R.logo}" alt="">` : ""}<div><h1>${esc(R.entreprise || "Sécu Terrain")}</h1><p>Rapports, devis et inventaire${modeLocal ? " · données sur cet appareil" : ""}</p></div></div>
     <button class="gear" data-act="vue" data-v="reglages">⚙ Réglages</button></div>
     <div class="stats">
       <div class="stat"><b>${liste("cli").length}</b><span>clients et sites</span></div>
@@ -342,6 +346,8 @@ function vReglages() {
     ${champ("Nom de l'entreprise", "entreprise", b.entreprise, "text", 'placeholder="Ex. : Beritiel Services"')}${champ("Téléphone", "tel", b.tel, "tel")}${champ("E-mail", "email", b.email, "email")}
     ${champ("Adresse", "adresse", b.adresse)}${champ("RCCM / N° contribuable", "identifiant", b.identifiant)}${champ("Technicien par défaut", "technicien", b.technicien)}
     ${champ("TVA par défaut (%)", "tva", b.tva, "number", 'step="any"')}${champ("Validité des devis (jours)", "validite", b.validite, "number")}</div>
+    <h3>Logo</h3>${b.logo ? `<img class="logo-big" src="${b.logo}" alt="Logo de l'entreprise">` : `<p class="msg" style="margin-top:0">Aucun logo. Choisis une image (PNG ou JPEG) depuis ton téléphone ou ton ordinateur.</p>`}
+    <div class="actions" style="margin-top:0"><button class="btn ghost small" data-act="logo">${b.logo ? "Changer le logo" : "Choisir un logo"}</button>${b.logo ? `<button class="btn ghost small" data-act="sansLogo">Retirer le logo</button>` : ""}</div>
     ${zone("Activité (sous le nom)", "activite", b.activite)}${zone("Conditions par défaut des devis", "conditions", b.conditions)}
     <div class="actions"><button class="btn" data-act="enregistrer">Enregistrer</button><button class="btn ghost" data-act="annuler">Retour</button></div><p class="msg" id="msg">${esc(etat.msg)}</p></div>
     <div class="panel"><h2>Sauvegarde</h2><p class="msg" style="margin-top:0">${modeLocal ? "Tes données sont gardées sur cet appareil uniquement. Fais une sauvegarde régulière." : "Tes données sont enregistrées dans ton compte et restent privées."} Tu peux aussi télécharger une copie complète, ou la recharger sur un autre appareil.</p>
@@ -392,11 +398,18 @@ let telecharge = null;
 function enTetePdf(doc, titre, numero, date) {
   const R = S.reglages, W = doc.internal.pageSize.getWidth();
   doc.setFillColor(191, 227, 238); doc.rect(0, 0, W, 30, "F");
+  let x = 14;
+  if (R.logo) {
+    try { const p = doc.getImageProperties(R.logo), h = 22, w = Math.min(36, h * p.width / p.height), hh = w * p.height / p.width;
+      doc.setFillColor(255, 255, 255); doc.roundedRect(12, 4, w + 4, hh + 4, 1.5, 1.5, "F");
+      doc.addImage(R.logo, R.logo.startsWith("data:image/jpeg") ? "JPEG" : "PNG", 14, 6, w, hh); x = 14 + w + 6; } catch (e) {}
+  }
   doc.setTextColor(19, 36, 46); doc.setFont("helvetica", "bold"); doc.setFontSize(15);
-  doc.text(R.entreprise || "Sécu Terrain", 14, 12);
+  doc.text(R.entreprise || "Sécu Terrain", x, 12);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
-  doc.text(doc.splitTextToSize(R.activite || "", 110), 14, 17);
-  doc.text([R.adresse, R.tel, R.email].filter(Boolean).join("  ·  "), 14, 26);
+  const act = doc.splitTextToSize(R.activite || "", 110 - (x - 14)).slice(0, 2);
+  doc.text(act, x, 17);
+  doc.text([R.adresse, R.tel, R.email].filter(Boolean).join("  ·  "), x, 17 + act.length * 3.7 + 1.5);
   doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(214, 18, 126);
   doc.text(titre, W - 14, 12, { align: "right" });
   doc.setTextColor(19, 36, 46); doc.setFontSize(10);
@@ -582,6 +595,8 @@ const ACT = {
   photo: () => $("#filePhoto").click(),
   moinsPhoto: b => { etat.brouillon.photos.splice(+b.dataset.i, 1); rendre(); },
   effacerSig: () => { etat.brouillon.signature = ""; initSignature(); },
+  logo: () => $("#fileLogo").click(),
+  sansLogo: () => { etat.brouillon.logo = ""; rendre(); },
   exemple, csv: exportCsv, exportJson, importJson: () => $("#fileImport").click()
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b) return; e.preventDefault(); const f = ACT[b.dataset.act]; if (f) f(b); });
@@ -599,6 +614,18 @@ $("#filePhoto").addEventListener("change", async e => {
   for (const f of [...e.target.files]) { if (b.photos.length >= 4) break; try { b.photos.push(await reduireImage(f)); } catch (x) {} }
   e.target.value = ""; rendre();
   if (JSON.stringify(b).length > 240000) message("Attention : la fiche devient trop lourde. Retire une photo avant d'enregistrer.", true);
+});
+$("#fileLogo").addEventListener("change", e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || !etat.brouillon) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => { const r = Math.min(1, 400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+    const ctx = c.getContext("2d"); if (ctx) ctx.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    etat.brouillon.logo = f.type === "image/jpeg" ? c.toDataURL("image/jpeg", 0.85) : c.toDataURL("image/png");
+    rendre(); message("Logo chargé. Touche « Enregistrer » pour le garder."); };
+  img.onerror = () => { URL.revokeObjectURL(url); message("Cette image ne peut pas être lue.", true); };
+  img.src = url;
 });
 $("#fileImport").addEventListener("change", e => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ""; });
 
