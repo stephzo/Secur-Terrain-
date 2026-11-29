@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sécu Terrain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+/* VOICE work tool for a field security technician, used on a phone between sites
+   IDEA a technician's site logbook: one tab per job, every equipment listed by site
+   PICTURE the working lists themselves: today's figures band, then the job list
+   COLOUR land #fbfbf2 ground, ink #13242e, sea #bfe3ee band, contour brown, route magenta for actions
+   TYPE Overpass 800 for titles and figures + Overpass for text
+   LAYOUT header band with figures, content column up to 900px, fixed tab bar at the bottom on phone */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef2);--muted:light-dark(#4d5f69,#9fb2bc);--sea:light-dark(#bfe3ee,#163340);--card:light-dark(#ffffff,#112631);--line:light-dark(#d9e2e2,#24404d);--brown:light-dark(#a8551b,#e39a5c);--mag:light-dark(#d6127e,#ff5aad);--on-mag:#ffffff;--ok:light-dark(#2c7a4b,#62c98c);--warn:light-dark(#a86a0c,#f0b450);--bad:light-dark(#b8322a,#ff7b70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(26px,5vw,36px)}
+h2{font-size:22px;margin-bottom:10px}
+h3{font-size:17px;margin:18px 0 8px}
+button,input,select,textarea{font:inherit;color:inherit}
+.band{background:var(--sea);padding:18px max(16px,4vw) 18px}
+.wrap{max-width:900px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.gear{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--card);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap}
+.stat span{font-size:13px;color:var(--muted)}
+.stat.alert b{color:var(--bad)}
+main{padding:16px max(16px,4vw)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar input,.bar select{flex:1 1 160px}
+.btn{border:0;border-radius:10px;padding:11px 16px;min-height:44px;background:var(--mag);color:var(--on-mag);font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.small{min-height:36px;padding:6px 12px;font-size:14px}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+.btn:focus-visible,.gear:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.row:focus-visible{outline:3px solid color-mix(in srgb,var(--mag) 60%,transparent);outline-offset:2px}
+.list{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;width:100%}
+.row .t{font-weight:600}
+.row .s{font-size:14px;color:var(--muted);grid-column:1}
+.row .r{grid-row:1/span 2;grid-column:2;text-align:right;font-size:14px;white-space:nowrap}
+.tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--muted) 16%,transparent)}
+.tag.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.tag.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.tag.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.tag.dom{background:color-mix(in srgb,var(--brown) 16%,transparent);color:var(--brown)}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:20px;text-align:center;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px}
+label{display:block;font-size:14px;font-weight:600}
+label input,label select,label textarea{display:block;width:100%;margin-top:4px}
+input,select,textarea{font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:90px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:14px}
+.chip.on{background:var(--brown);border-color:var(--brown);color:#fff}
+.check{display:grid;grid-template-columns:minmax(0,1fr) 9.5em;gap:6px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.check .c{grid-column:1/-1}
+.check select,.check input{min-height:40px;padding:6px 8px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 5em 8em 2.6em;gap:8px;align-items:center;margin-bottom:8px}
+.line.p{grid-template-columns:minmax(0,1fr) 5em 2.6em}
+.x{border:1px solid var(--line);background:transparent;border-radius:10px;height:44px;cursor:pointer;color:var(--bad)}
+.totals{display:grid;grid-template-columns:auto auto;justify-content:end;gap:4px 24px;margin-top:10px;font-variant-numeric:tabular-nums}
+.totals .g{font-weight:800;font-size:20px}
+.num{text-align:right;white-space:nowrap}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:8px 0}
+.photos figure{margin:0;position:relative}
+.photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block}
+.photos button{position:absolute;top:4px;right:4px;border:0;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;padding:2px 8px;cursor:pointer}
+canvas.sig{width:100%;height:160px;background:#fff;border:1px solid var(--line);border-radius:10px;touch-action:none;display:block}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.msg{font-size:14px;color:var(--muted);margin:8px 0 0}
+.msg.err{color:var(--bad)}
+.note{background:color-mix(in srgb,var(--warn) 14%,transparent);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav button{border:0;background:transparent;padding:10px 4px;min-height:58px;cursor:pointer;font-size:13px;color:var(--muted)}
+nav button b{display:block;font-size:15px;color:var(--ink)}
+nav button.on{color:var(--mag)}
+nav button.on b{color:var(--mag)}
+@media(min-width:900px){nav{max-width:900px;margin:0 auto;border:1px solid var(--line);border-radius:14px 14px 0 0}}
+@media(max-width:600px){.line{grid-template-columns:minmax(0,1fr) 4.2em 2.6em}.line .pu{grid-column:1/3}.line.p{grid-template-columns:minmax(0,1fr) 4.2em 2.6em}.check{grid-template-columns:minmax(0,1fr) 8.5em}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap" id="head"></div></header>
+<main><div class="wrap" id="view"><p class="msg">Chargement…</p></div></main>
+<nav id="nav"></nav>
+<input type="file" id="filePhoto" accept="image/*" multiple hidden>
+<input type="file" id="fileImport" accept=".json,application/json" hidden>
+<script>
+{
+// ---------------- Données de référence ----------------
+const DOMAINES = {
+  cctv: { nom: "Vidéosurveillance", types: ["Caméra dôme", "Caméra bullet", "Caméra PTZ", "NVR", "DVR", "Disque dur", "Switch PoE", "Moniteur", "Onduleur"],
+    check: ["Nettoyage des caméras et des objectifs", "Qualité d'image jour et nuit (IR)", "Enregistrement et durée de conservation", "État des disques durs", "Date et heure synchronisées (NTP)", "Alimentations, onduleur et protections", "Câblage et connecteurs", "Accès à distance et application mobile", "Version du firmware"] },
+  acces: { nom: "Contrôle d'accès", types: ["Lecteur de badge", "Lecteur biométrique", "Contrôleur", "Gâche électrique", "Ventouse", "Bouton de sortie", "Bris de glace", "Tourniquet", "Alimentation"],
+    check: ["Test des lecteurs de badges et biométriques", "Test des gâches et ventouses", "Boutons de sortie et bris de glace", "Contrôleurs et batteries de secours", "Communication avec le logiciel", "Droits d'accès des utilisateurs à jour", "Sauvegarde de la base de données", "Journal des événements"] },
+  cloture: { nom: "Clôture électrique", types: ["Électrificateur", "Batterie", "Isolateur", "Fil haute tension", "Piquet de terre", "Sirène", "Panneau d'avertissement"],
+    check: ["Tension en ligne mesurée (kV)", "Électrificateur et batterie", "Mise à la terre (résistance)", "Isolateurs, tendeurs et fils", "Végétation à dégager", "Panneaux d'avertissement en place", "Alarme de coupure et de court-circuit"] },
+  alarme: { nom: "Alarme intrusion", types: ["Centrale", "Clavier", "Détecteur de mouvement", "Contact d'ouverture", "Sirène intérieure", "Sirène extérieure", "Transmetteur GSM/IP", "Batterie"],
+    check: ["Test de la centrale", "Batterie de secours", "Test de chaque zone et détecteur", "Sirènes intérieure et extérieure", "Transmetteur GSM/IP et appel de test", "Claviers et codes utilisateurs", "Autoprotection (tamper)"] },
+  portes: { nom: "Portes motorisées", types: ["Moteur coulissant", "Moteur battant", "Barrière levante", "Porte sectionnelle", "Photocellule", "Récepteur radio", "Télécommande", "Feu clignotant"],
+    check: ["Moteur et réducteur", "Fins de course", "Photocellules de sécurité", "Télécommandes et récepteur", "Graissage de la crémaillère ou du rail", "Déverrouillage manuel", "Feu clignotant", "Batterie de secours"] },
+  tracking: { nom: "Tracking GPS", types: ["Traceur GPS", "Relais coupe-moteur", "Bouton SOS", "Carte SIM", "Capteur de carburant"],
+    check: ["Position GPS en temps réel", "Signal réseau GSM", "Alimentation et câblage du boîtier", "Test du coupe-moteur", "Bouton SOS", "Abonnement plateforme actif", "Alertes (zone, vitesse)"] },
+  incendie: { nom: "Détection incendie", types: ["Centrale incendie", "Détecteur de fumée", "Détecteur de chaleur", "Déclencheur manuel", "Sirène flash", "Extincteur", "Éclairage de sécurité", "Batterie"],
+    check: ["Test de la centrale incendie", "Batteries de secours", "Test des détecteurs de fumée et de chaleur", "Déclencheurs manuels", "Sirènes et flashs", "Extincteurs (date de validité)", "Éclairage de sécurité", "Journal des événements"] }
+};
+const MARQUES = ["Hikvision", "Dahua", "Bosch", "Axis", "Avigilon", "Uniview", "AMAG", "Gallagher", "ZKTeco", "Suprema", "Paradox", "Honeywell", "DSC", "Ajax", "Tecnoalarm", "Nemtek", "JVA", "Stafix", "Came", "BFT", "Nice", "FAAC", "Teltonika", "Concox", "Notifier", "Siemens", "Apollo"];
+const TYPES_INT = ["Maintenance préventive", "Dépannage", "Installation", "Mise en service", "Audit / visite technique"];
+const ETATS_EQ = ["En service", "À surveiller", "En panne", "Remplacé", "Hors service"];
+const ETATS_CHK = ["", "OK", "À surveiller", "Défaut", "N/A"];
+const STATUT_DEV = ["Brouillon", "Envoyé", "Accepté", "Refusé"];
+const DEFAUT_REGLAGES = { entreprise: "", activite: "Sécurité électronique : vidéosurveillance, contrôle d'accès, alarme, clôture électrique, portes motorisées, tracking, incendie", adresse: "Abidjan, Côte d'Ivoire", tel: "", email: "", identifiant: "", technicien: "", tva: 18, validite: 30,
+  conditions: "Acompte de 50 % à la commande, solde à la fin des travaux.\nGarantie matériel : 12 mois. Délai d'exécution : à convenir." };
+
+// ---------------- Outils ----------------
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const nid = p => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => new Date().toISOString().slice(0, 10);
+const dateFr = d => d ? d.split("-").reverse().join("/") : "";
+const num = v => { const n = parseFloat(String(v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; };
+const fcfa = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " FCFA";
+const opts = (list, sel) => list.map(o => `<option${o === sel ? " selected" : ""}>${esc(o)}</option>`).join("");
+const tagEtat = e => `<span class="tag ${e === "En service" || e === "OK" || e === "Accepté" || e === "Terminé" ? "ok" : e === "À surveiller" || e === "Envoyé" ? "warn" : e === "En panne" || e === "Défaut" || e === "Refusé" || e === "Hors service" ? "bad" : ""}">${esc(e || "—")}</span>`;
+
+// ---------------- Stockage ----------------
+const S = { cli: {}, eq: {}, rap: {}, dev: {}, reglages: { ...DEFAUT_REGLAGES } };
+let col = null, modeLocal = false, chargement = true, alerteStock = "";
+const enCours = {};
+function ranger(id, data) {
+  if (id === "reglages") { S.reglages = { ...DEFAUT_REGLAGES, ...data }; return; }
+  const k = id.split("-")[0];
+  if (S[k]) S[k][id] = data;
+}
+function toutLocal() {
+  try { const d = JSON.parse(localStorage.getItem("secu-terrain") || "{}"); Object.entries(d).forEach(([id, v]) => ranger(id, v)); } catch (e) {}
+}
+function ecrireLocal() {
+  const all = { reglages: S.reglages };
+  ["cli", "eq", "rap", "dev"].forEach(k => Object.assign(all, S[k]));
+  try { localStorage.setItem("secu-terrain", JSON.stringify(all)); } catch (e) { alerteStock = "Impossible d'enregistrer sur cet appareil."; }
+}
+async function sauver(id, data) {
+  ranger(id, data);
+  if (!col) { ecrireLocal(); return true; }
+  const prev = enCours[id] || Promise.resolve();
+  const p = prev.catch(() => {}).then(() => col.doc(id).set(data));
+  enCours[id] = p;
+  try { await p; return true; }
+  catch (e) { alerteStock = e && e.code === "quota_exceeded" ? "Espace de stockage plein : supprime d'anciennes fiches ou photos." : e && e.code === "invalid_argument" ? "Fiche trop lourde (photos ?) ou écriture refusée." : "Enregistrement impossible pour le moment. Réessaie."; return false; }
+}
+async function supprimer(id) {
+  const k = id.split("-")[0];
+  if (S[k]) delete S[k][id];
+  if (!col) { ecrireLocal(); return; }
+  try { await col.doc(id).delete(); } catch (e) { alerteStock = "Suppression impossible pour le moment."; }
+}
+async function demarrerStockage() {
+  const claude = window.claude;
+  let db = null, user = null;
+  try { db = claude && claude.use ? await claude.use("db") : null; user = claude && claude.use ? await claude.use("user") : null; } catch (e) {}
+  const uid = user ? await user.id().catch(() => null) : null;
+  if (!db || !uid) { modeLocal = true; toutLocal(); chargement = false; rendre(); return; }
+  col = db.collection("data/users/" + uid);
+  const minuteur = setTimeout(() => { if (chargement) { alerteStock = "Les données mettent du temps à arriver. Vérifie ta connexion."; chargement = false; rendre(); } }, 10000);
+  col.onSnapshot(snap => {
+    S.cli = {}; S.eq = {}; S.rap = {}; S.dev = {}; S.reglages = { ...DEFAUT_REGLAGES };
+    snap.docs.forEach(d => ranger(d.id, d.data()));
+    if (!snap.metadata.fromCache) { clearTimeout(minuteur); if (alerteStock.startsWith("Les données")) alerteStock = ""; }
+    chargement = false;
+    if (!etat.brouillon) rendre(); else rendreEntete();
+  }, err => { clearTimeout(minuteur); chargement = false; alerteStock = "Données inaccessibles pour le moment (" + err.code + ")."; rendre(); });
+}
+
+// ---------------- État de l'écran ----------------
+const etat = { vue: "accueil", brouillon: null, filtre: { q: "", cli: "", dom: "" }, msg: "" };
+const liste = k => Object.values(S[k]);
+const nomCli = id => (S.cli[id] && S.cli[id].nom) || "Client supprimé";
+function prochainNumero(k, prefixe, date) {
+  const an = (date || today()).slice(0, 4);
+  const max = liste(k).map(x => x.numero || "").filter(n => n.startsWith(prefixe + "-" + an)).map(n => parseInt(n.split("-")[2], 10) || 0).reduce((a, b) => Math.max(a, b), 0);
+  return `${prefixe}-${an}-${String(max + 1).padStart(3, "0")}`;
+}
+function totauxDevis(d) {
+  const ht = (d.lignes || []).reduce((s, l) => s + num(l.qte) * num(l.pu), 0);
+  const remise = ht * num(d.remise) / 100;
+  const base = ht - remise;
+  const tva = base * num(d.tva) / 100;
+  return { ht, remise, base, tva, ttc: base + tva };
+}
+
+// ---------------- Rendu ----------------
+function rendreEntete() {
+  const R = S.reglages, mois = today().slice(0, 7);
+  const enPanne = liste("eq").filter(e => e.etat === "En panne" || e.etat === "Hors service").length;
+  const attente = liste("dev").filter(d => d.statut === "Envoyé").reduce((s, d) => s + totauxDevis(d).ttc, 0);
+  $("#head").innerHTML = `<div class="top"><div><h1>${esc(R.entreprise || "Sécu Terrain")}</h1><p>Rapports, devis et inventaire${modeLocal ? " · données sur cet appareil" : ""}</p></div>
+    <button class="gear" data-act="vue" data-v="reglages">⚙ Réglages</button></div>
+    <div class="stats">
+      <div class="stat"><b>${liste("cli").length}</b><span>clients et sites</span></div>
+      <div class="stat"><b>${liste("eq").length}</b><span>équipements</span></div>
+      <div class="stat${enPanne ? " alert" : ""}"><b>${enPanne}</b><span>en panne</span></div>
+      <div class="stat"><b>${liste("rap").filter(r => (r.date || "").startsWith(mois)).length}</b><span>interventions ce mois</span></div>
+      <div class="stat"><b>${fcfa(attente).replace(" FCFA", "")}</b><span>FCFA de devis en attente</span></div>
+    </div>`;
+  const tabs = [["accueil", "Accueil", "⌂"], ["rap", "Rapports", "✎"], ["dev", "Devis", "₣"], ["eq", "Inventaire", "▦"], ["cli", "Clients", "☖"]];
+  const actif = etat.vue.replace(/Edit$/, "");
+  $("#nav").innerHTML = tabs.map(([v, l, i]) => `<button class="${actif === v ? "on" : ""}" data-act="vue" data-v="${v}"><b>${i}</b>${l}</button>`).join("");
+}
+function rendre() {
+  rendreEntete();
+  const v = $("#view");
+  if (chargement) { v.innerHTML = `<p class="msg">Chargement de tes données…</p>`; return; }
+  const alerte = alerteStock ? `<div class="note">${esc(alerteStock)}</div>` : "";
+  const f = { accueil: vAccueil, cli: vClients, eq: vInventaire, rap: vRapports, dev: vDevis, reglages: vReglages, cliEdit: fClient, eqEdit: fEquip, rapEdit: fRapport, devEdit: fDevis }[etat.vue];
+  v.innerHTML = alerte + f();
+  if (etat.vue === "rapEdit") initSignature();
+}
+function vide(texte, act, label) { return `<div class="empty"><p>${texte}</p>${act ? `<button class="btn" data-act="${act}">${label}</button>` : ""}</div>`; }
+
+function vAccueil() {
+  const raps = liste("rap").sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 5);
+  const pannes = liste("eq").filter(e => e.etat === "En panne" || e.etat === "Hors service" || e.etat === "À surveiller").slice(0, 6);
+  const rien = !liste("cli").length && !liste("rap").length && !liste("dev").length && !liste("eq").length;
+  return `<div class="bar"><button class="btn" data-act="nouveau" data-k="rap">+ Rapport d'intervention</button><button class="btn ghost" data-act="nouveau" data-k="dev">+ Devis</button><button class="btn ghost" data-act="nouveau" data-k="eq">+ Équipement</button><button class="btn ghost" data-act="nouveau" data-k="cli">+ Client</button></div>
+    ${rien ? `<div class="empty"><p><b>Bienvenue.</b> Commence par ajouter un client ou un site, puis ses équipements. Tu pourras ensuite faire tes rapports et tes devis depuis le terrain.</p><button class="btn" data-act="nouveau" data-k="cli">Ajouter mon premier client</button> <button class="btn ghost" data-act="exemple">Voir un exemple</button></div>` : ""}
+    <h2 style="margin-top:8px">Dernières interventions</h2>
+    ${raps.length ? `<div class="list">${raps.map(ligneRapport).join("")}</div>` : vide("Aucun rapport pour le moment.")}
+    <h2 style="margin-top:20px">Équipements à suivre</h2>
+    ${pannes.length ? `<div class="list">${pannes.map(ligneEquip).join("")}</div>` : vide("Aucun équipement en panne ou à surveiller.")}`;
+}
+const ligneRapport = r => `<button class="row" data-act="ouvrir" data-id="${esc(r.id)}"><span class="t">${esc(r.numero)} · ${esc(nomCli(r.client))}</span><span class="s">${esc(r.type)} · ${(r.domaines || []).map(d => DOMAINES[d] ? DOMAINES[d].nom : "").join(", ")}</span><span class="r">${dateFr(r.date)}<br>${tagEtat(r.statut)}</span></button>`;
+const ligneEquip = e => `<button class="row" data-act="ouvrir" data-id="${esc(e.id)}"><span class="t">${esc(e.type)} ${esc(e.marque)} ${esc(e.modele)}</span><span class="s">${esc(nomCli(e.client))} · ${esc(e.emplacement || "")}${e.ip ? " · " + esc(e.ip) : ""}</span><span class="r"><span class="tag dom">${esc(DOMAINES[e.domaine] ? DOMAINES[e.domaine].nom : "")}</span><br>${tagEtat(e.etat)}</span></button>`;
+const ligneDevis = d => `<button class="row" data-act="ouvrir" data-id="${esc(d.id)}"><span class="t">${esc(d.numero)} · ${esc(nomCli(d.client))}</span><span class="s">${esc(d.objet || "")} · ${dateFr(d.date)}</span><span class="r"><b>${fcfa(totauxDevis(d).ttc)}</b><br>${tagEtat(d.statut)}</span></button>`;
+const ligneClient = c => { const ne = liste("eq").filter(e => e.client === c.id).length, nr = liste("rap").filter(r => r.client === c.id).length;
+  return `<button class="row" data-act="ouvrir" data-id="${esc(c.id)}"><span class="t">${esc(c.nom)}</span><span class="s">${esc([c.contact, c.tel, c.adresse].filter(Boolean).join(" · "))}</span><span class="r">${ne} équip.<br>${nr} rapport(s)</span></button>`; };
+const filtrer = (arr, champs) => { const q = etat.filtre.q.toLowerCase(); return arr.filter(x => (!q || champs.some(c => String(c(x) || "").toLowerCase().includes(q))) && (!etat.filtre.cli || x.client === etat.filtre.cli) && (!etat.filtre.dom || x.domaine === etat.filtre.dom || (x.domaines || []).includes(etat.filtre.dom))); };
+const barreFiltre = (placeholder, avecDom) => `<input id="fQ" type="search" placeholder="${placeholder}" value="${esc(etat.filtre.q)}" data-filtre="q">
+  <select id="fCli" data-filtre="cli"><option value="">Tous les clients</option>${liste("cli").sort((a, b) => a.nom.localeCompare(b.nom)).map(c => `<option value="${esc(c.id)}"${etat.filtre.cli === c.id ? " selected" : ""}>${esc(c.nom)}</option>`).join("")}</select>
+  ${avecDom ? `<select id="fDom" data-filtre="dom"><option value="">Tous les domaines</option>${Object.entries(DOMAINES).map(([k, d]) => `<option value="${k}"${etat.filtre.dom === k ? " selected" : ""}>${d.nom}</option>`).join("")}</select>` : ""}`;
+
+function vClients() {
+  const l = filtrer(liste("cli"), [c => c.nom, c => c.contact, c => c.adresse, c => c.tel]).sort((a, b) => a.nom.localeCompare(b.nom));
+  return `<div class="bar"><h2 style="margin:0;flex:1 1 100%">Clients et sites</h2><input id="fQ" type="search" placeholder="Rechercher un client" value="${esc(etat.filtre.q)}" data-filtre="q"><button class="btn" data-act="nouveau" data-k="cli">+ Client</button></div>
+    ${l.length ? `<div class="list">${l.map(ligneClient).join("")}</div>` : vide("Aucun client. Ajoute un client ou un site (par exemple : « Banque X — Agence Plateau »).", "nouveau\" data-k=\"cli", "+ Client")}`;
+}
+function vInventaire() {
+  const l = filtrer(liste("eq"), [e => e.type, e => e.marque, e => e.modele, e => e.serie, e => e.ip, e => e.emplacement]).sort((a, b) => nomCli(a.client).localeCompare(nomCli(b.client)));
+  return `<div class="bar"><h2 style="margin:0;flex:1 1 100%">Inventaire des équipements</h2>${barreFiltre("Type, marque, n° de série, IP…", true)}</div>
+    <div class="bar"><button class="btn" data-act="nouveau" data-k="eq">+ Équipement</button><button class="btn ghost" data-act="csv">Exporter en CSV</button><span class="msg">${l.length} équipement(s)</span></div>
+    ${l.length ? `<div class="list">${l.map(ligneEquip).join("")}</div>` : vide("Aucun équipement ici. Ajoute les caméras, centrales, lecteurs… de chaque site.")}`;
+}
+function vRapports() {
+  const l = filtrer(liste("rap"), [r => r.numero, r => nomCli(r.client), r => r.constat, r => r.travaux]).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  return `<div class="bar"><h2 style="margin:0;flex:1 1 100%">Rapports d'intervention</h2>${barreFiltre("N°, client, travaux…", true)}<button class="btn" data-act="nouveau" data-k="rap">+ Rapport</button></div>
+    ${l.length ? `<div class="list">${l.map(ligneRapport).join("")}</div>` : vide("Aucun rapport. Crée ton premier rapport d'intervention.")}`;
+}
+function vDevis() {
+  const l = filtrer(liste("dev"), [d => d.numero, d => nomCli(d.client), d => d.objet]).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const acc = l.filter(d => d.statut === "Accepté").reduce((s, d) => s + totauxDevis(d).ttc, 0);
+  return `<div class="bar"><h2 style="margin:0;flex:1 1 100%">Devis</h2>${barreFiltre("N°, client, objet…", false)}<button class="btn" data-act="nouveau" data-k="dev">+ Devis</button></div>
+    ${l.length ? `<p class="msg" style="margin-bottom:10px">Devis acceptés : <b>${fcfa(acc)}</b></p><div class="list">${l.map(ligneDevis).join("")}</div>` : vide("Aucun devis. Crée ton premier devis en FCFA, avec TVA.")}`;
+}
+
+// ---------------- Formulaires ----------------
+const champ = (lab, f, val, type = "text", extra = "") => `<label for="f-${f}">${lab}<input id="f-${f}" type="${type}" data-bind="${f}" value="${esc(val)}" ${extra}></label>`;
+const zone = (lab, f, val, extra = "") => `<label for="f-${f}">${lab}<textarea id="f-${f}" data-bind="${f}" ${extra}>${esc(val)}</textarea></label>`;
+const choix = (lab, f, list, val) => `<label for="f-${f}">${lab}<select id="f-${f}" data-bind="${f}">${opts(list, val)}</select></label>`;
+const choixCli = val => `<label for="f-client">Client / site<select id="f-client" data-bind="client"><option value="">— Choisir —</option>${liste("cli").sort((a, b) => a.nom.localeCompare(b.nom)).map(c => `<option value="${esc(c.id)}"${c.id === val ? " selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>`;
+const piedForm = (b, pdf) => `<div class="actions"><button class="btn" data-act="enregistrer">Enregistrer</button>${pdf ? `<button class="btn ghost" data-act="pdf">Télécharger le PDF</button>` : ""}<button class="btn ghost" data-act="annuler">Retour</button>${S[b.id.split("-")[0]][b.id] ? `<button class="btn danger" data-act="supprimer">Supprimer</button>` : ""}</div><p class="msg" id="msg">${esc(etat.msg)}</p>`;
+
+function fClient() {
+  const b = etat.brouillon;
+  return `<div class="panel"><h2>${S.cli[b.id] ? "Modifier le client" : "Nouveau client ou site"}</h2><div class="grid">
+    ${champ("Nom du client ou du site", "nom", b.nom, "text", 'required placeholder="Ex. : Banque X — Agence Plateau"')}
+    ${champ("Personne à contacter", "contact", b.contact)}${champ("Téléphone", "tel", b.tel, "tel")}${champ("E-mail", "email", b.email, "email")}
+    ${champ("Adresse / localisation", "adresse", b.adresse)}</div>${zone("Notes (accès, horaires, codes…)", "notes", b.notes)}${piedForm(b)}</div>`;
+}
+function fEquip() {
+  const b = etat.brouillon, d = DOMAINES[b.domaine] || DOMAINES.cctv;
+  return `<div class="panel"><h2>${S.eq[b.id] ? "Modifier l'équipement" : "Nouvel équipement"}</h2><div class="grid">
+    ${choixCli(b.client)}
+    <label for="f-domaine">Domaine<select id="f-domaine" data-bind="domaine" data-refaire="1">${Object.entries(DOMAINES).map(([k, x]) => `<option value="${k}"${k === b.domaine ? " selected" : ""}>${x.nom}</option>`).join("")}</select></label>
+    ${champ("Type", "type", b.type, "text", 'list="lTypes"')}<datalist id="lTypes">${d.types.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+    ${champ("Marque", "marque", b.marque, "text", 'list="lMarques"')}<datalist id="lMarques">${MARQUES.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+    ${champ("Modèle", "modele", b.modele)}${champ("N° de série", "serie", b.serie)}${champ("Adresse IP", "ip", b.ip, "text", 'inputmode="decimal"')}
+    ${champ("Emplacement", "emplacement", b.emplacement, "text", 'placeholder="Ex. : entrée principale"')}
+    ${champ("Date d'installation", "installation", b.installation, "date")}${champ("Fin de garantie", "garantie", b.garantie, "date")}
+    ${choix("État", "etat", ETATS_EQ, b.etat)}</div>${zone("Notes (identifiants, configuration…)", "notes", b.notes)}${piedForm(b)}</div>`;
+}
+function fRapport() {
+  const b = etat.brouillon;
+  const doms = b.domaines || [];
+  const checklists = doms.map(k => { const d = DOMAINES[k]; const c = (b.check && b.check[k]) || [];
+    return `<h3>${d.nom}</h3>${d.check.map((p, i) => { const it = c[i] || {}; return `<div class="check"><span>${esc(p)}</span><select id="c-${k}-${i}" aria-label="État : ${esc(p)}" data-bind="check.${k}.${i}.etat">${opts(ETATS_CHK, it.etat || "")}</select><input class="c" id="cc-${k}-${i}" placeholder="Commentaire" data-bind="check.${k}.${i}.com" value="${esc(it.com)}"></div>`; }).join("")}`; }).join("");
+  return `<div class="panel"><h2>Rapport ${esc(b.numero)}</h2><div class="grid">
+    ${choixCli(b.client)}${champ("Date", "date", b.date, "date")}${choix("Type d'intervention", "type", TYPES_INT, b.type)}
+    ${champ("Technicien", "technicien", b.technicien)}${champ("Heure d'arrivée", "arrivee", b.arrivee, "time")}${champ("Heure de départ", "depart", b.depart, "time")}
+    ${choix("Statut", "statut", ["Brouillon", "Terminé"], b.statut)}</div>
+    <h3>Domaines concernés</h3><div class="chips">${Object.entries(DOMAINES).map(([k, d]) => `<button class="chip${doms.includes(k) ? " on" : ""}" data-act="domaine" data-k="${k}" aria-pressed="${doms.includes(k)}">${d.nom}</button>`).join("")}</div>
+    ${zone("Constat / problème signalé", "constat", b.constat)}</div>
+    ${doms.length ? `<div class="panel"><h2>Points de contrôle</h2><p class="msg" style="margin-top:0">Indique l'état de chaque point. Les points laissés vides ne figurent pas sur le PDF.</p>${checklists}</div>` : ""}
+    <div class="panel"><h2>Travaux</h2>${zone("Travaux réalisés", "travaux", b.travaux)}
+    <h3>Pièces remplacées ou fournies</h3>${(b.pieces || []).map((p, i) => `<div class="line p"><input id="p-d-${i}" aria-label="Désignation" placeholder="Désignation" data-bind="pieces.${i}.des" value="${esc(p.des)}"><input id="p-q-${i}" aria-label="Quantité" inputmode="decimal" data-bind="pieces.${i}.qte" value="${esc(p.qte)}"><button class="x" data-act="moinsPiece" data-i="${i}" aria-label="Retirer">✕</button></div>`).join("")}
+    <button class="btn ghost small" data-act="plusPiece">+ Ajouter une pièce</button>
+    ${zone("Recommandations au client", "recommandations", b.recommandations)}
+    <h3>Photos (4 au maximum)</h3><div class="photos">${(b.photos || []).map((p, i) => `<figure><img src="${p}" alt="Photo ${i + 1}"><button data-act="moinsPhoto" data-i="${i}" aria-label="Retirer la photo">✕</button></figure>`).join("")}</div>
+    ${(b.photos || []).length < 4 ? `<button class="btn ghost small" data-act="photo">+ Ajouter une photo</button>` : ""}</div>
+    <div class="panel"><h2>Validation du client</h2><div class="grid">${champ("Nom du signataire", "signataire", b.signataire)}</div>
+    <p class="msg">Signature du client (avec le doigt) :</p><canvas class="sig" id="sig" width="600" height="200" aria-label="Zone de signature"></canvas>
+    <div class="actions" style="margin-top:8px"><button class="btn ghost small" data-act="effacerSig">Effacer la signature</button></div>${piedForm(b, true)}</div>`;
+}
+function fDevis() {
+  const b = etat.brouillon;
+  const desig = [...new Set(liste("dev").flatMap(d => (d.lignes || []).map(l => l.des)).filter(Boolean))];
+  return `<div class="panel"><h2>Devis ${esc(b.numero)}</h2><div class="grid">
+    ${choixCli(b.client)}${champ("Date", "date", b.date, "date")}${champ("Validité (jours)", "validite", b.validite, "number", 'min="1"')}${choix("Statut", "statut", STATUT_DEV, b.statut)}</div>
+    ${champ("Objet", "objet", b.objet, "text", 'placeholder="Ex. : Installation de 8 caméras IP et d\'un NVR"')}</div>
+    <div class="panel"><h2>Lignes du devis</h2><datalist id="lDes">${desig.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+    ${(b.lignes || []).map((l, i) => `<div class="line"><input id="l-d-${i}" aria-label="Désignation" placeholder="Désignation" list="lDes" data-bind="lignes.${i}.des" data-prix="${i}" value="${esc(l.des)}"><input id="l-q-${i}" aria-label="Quantité" inputmode="decimal" data-bind="lignes.${i}.qte" data-calc="1" value="${esc(l.qte)}"><input class="pu" id="l-p-${i}" aria-label="Prix unitaire (FCFA)" placeholder="Prix unitaire" inputmode="numeric" data-bind="lignes.${i}.pu" data-calc="1" value="${esc(l.pu)}"><button class="x" data-act="moinsLigne" data-i="${i}" aria-label="Retirer la ligne">✕</button></div>`).join("")}
+    <button class="btn ghost small" data-act="plusLigne">+ Ajouter une ligne</button>
+    <div class="grid" style="margin-top:12px">${champ("Remise (%)", "remise", b.remise, "number", 'min="0" max="100" step="any" data-calc="1"')}${champ("TVA (%)", "tva", b.tva, "number", 'min="0" step="any" data-calc="1"')}</div>
+    <div class="totals" id="totaux">${htmlTotaux(b)}</div></div>
+    <div class="panel">${zone("Conditions", "conditions", b.conditions)}${piedForm(b, true)}</div>`;
+}
+function htmlTotaux(b) { const t = totauxDevis(b);
+  return `<span>Total HT</span><span class="num">${fcfa(t.ht)}</span>${t.remise ? `<span>Remise ${num(b.remise)} %</span><span class="num">− ${fcfa(t.remise)}</span>` : ""}<span>TVA ${num(b.tva)} %</span><span class="num">${fcfa(t.tva)}</span><span class="g">Total TTC</span><span class="num g">${fcfa(t.ttc)}</span>`; }
+function vReglages() {
+  const b = etat.brouillon || (etat.brouillon = { ...S.reglages, id: "reglages" });
+  return `<div class="panel"><h2>Mon entreprise</h2><p class="msg" style="margin-top:0">Ces informations apparaissent en haut de tes rapports et devis PDF.</p><div class="grid">
+    ${champ("Nom de l'entreprise", "entreprise", b.entreprise, "text", 'placeholder="Ex. : Beritiel Services"')}${champ("Téléphone", "tel", b.tel, "tel")}${champ("E-mail", "email", b.email, "email")}
+    ${champ("Adresse", "adresse", b.adresse)}${champ("RCCM / N° contribuable", "identifiant", b.identifiant)}${champ("Technicien par défaut", "technicien", b.technicien)}
+    ${champ("TVA par défaut (%)", "tva", b.tva, "number", 'step="any"')}${champ("Validité des devis (jours)", "validite", b.validite, "number")}</div>
+    ${zone("Activité (sous le nom)", "activite", b.activite)}${zone("Conditions par défaut des devis", "conditions", b.conditions)}
+    <div class="actions"><button class="btn" data-act="enregistrer">Enregistrer</button><button class="btn ghost" data-act="annuler">Retour</button></div><p class="msg" id="msg">${esc(etat.msg)}</p></div>
+    <div class="panel"><h2>Sauvegarde</h2><p class="msg" style="margin-top:0">${modeLocal ? "Tes données sont gardées sur cet appareil uniquement. Fais une sauvegarde régulière." : "Tes données sont enregistrées dans ton compte et restent privées."} Tu peux aussi télécharger une copie complète, ou la recharger sur un autre appareil.</p>
+    <div class="actions"><button class="btn ghost" data-act="exportJson">Télécharger une sauvegarde</button><button class="btn ghost" data-act="importJson">Importer une sauvegarde</button></div></div>`;
+}
+
+// ---------------- Création / ouverture ----------------
+function nouveau(k) {
+  const R = S.reglages, id = nid(k);
+  const base = {
+    cli: { id, nom: "", contact: "", tel: "", email: "", adresse: "", notes: "" },
+    eq: { id, client: etat.filtre.cli || "", domaine: etat.filtre.dom || "cctv", type: "", marque: "", modele: "", serie: "", ip: "", emplacement: "", installation: "", garantie: "", etat: "En service", notes: "" },
+    rap: { id, numero: prochainNumero("rap", "RI"), date: today(), client: etat.filtre.cli || "", type: TYPES_INT[0], technicien: R.technicien, arrivee: "", depart: "", statut: "Brouillon", domaines: [], check: {}, constat: "", travaux: "", pieces: [], recommandations: "", photos: [], signature: "", signataire: "" },
+    dev: { id, numero: prochainNumero("dev", "DV"), date: today(), validite: R.validite, client: etat.filtre.cli || "", objet: "", statut: "Brouillon", lignes: [{ des: "", qte: 1, pu: "" }], remise: 0, tva: R.tva, conditions: R.conditions }
+  }[k];
+  etat.brouillon = base; etat.msg = ""; etat.vue = k + "Edit"; rendre(); window.scrollTo(0, 0);
+}
+function ouvrir(id) {
+  const k = id.split("-")[0];
+  etat.brouillon = JSON.parse(JSON.stringify(S[k][id])); etat.msg = ""; etat.vue = k + "Edit"; rendre(); window.scrollTo(0, 0);
+}
+function setChemin(obj, chemin, val) {
+  const p = chemin.split("."); let o = obj;
+  for (let i = 0; i < p.length - 1; i++) { const k = p[i], suiv = p[i + 1]; if (o[k] === undefined) o[k] = /^\d+$/.test(suiv) ? [] : {}; o = o[k]; }
+  o[p[p.length - 1]] = val;
+}
+function message(t, err) { etat.msg = t; const m = $("#msg"); if (m) { m.textContent = t; m.className = "msg" + (err ? " err" : ""); } }
+async function enregistrer() {
+  const b = etat.brouillon; if (!b) return;
+  const k = b.id === "reglages" ? "reglages" : b.id.split("-")[0];
+  if (k === "cli" && !b.nom.trim()) return message("Indique le nom du client ou du site.", true);
+  if ((k === "eq" || k === "rap" || k === "dev") && !b.client) return message("Choisis un client ou un site.", true);
+  if (k === "reglages") { b.tva = num(b.tva); b.validite = num(b.validite) || 30; }
+  const data = JSON.parse(JSON.stringify(b));
+  if (k === "reglages") delete data.id;
+  if (JSON.stringify(data).length > 240000) return message("Cette fiche est trop lourde : retire une photo.", true);
+  message("Enregistrement…");
+  const ok = await sauver(b.id, data);
+  if (ok) { message("✓ Enregistré"); rendreEntete(); } else message(alerteStock, true);
+}
+function retour() {
+  const k = etat.vue === "reglages" ? "accueil" : etat.vue.replace("Edit", "");
+  etat.brouillon = null; etat.msg = ""; etat.vue = k; rendre();
+}
+
+// ---------------- PDF ----------------
+let telecharge = null;
+function enTetePdf(doc, titre, numero, date) {
+  const R = S.reglages, W = doc.internal.pageSize.getWidth();
+  doc.setFillColor(191, 227, 238); doc.rect(0, 0, W, 30, "F");
+  doc.setTextColor(19, 36, 46); doc.setFont("helvetica", "bold"); doc.setFontSize(15);
+  doc.text(R.entreprise || "Sécu Terrain", 14, 12);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+  doc.text(doc.splitTextToSize(R.activite || "", 110), 14, 17);
+  doc.text([R.adresse, R.tel, R.email].filter(Boolean).join("  ·  "), 14, 26);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(214, 18, 126);
+  doc.text(titre, W - 14, 12, { align: "right" });
+  doc.setTextColor(19, 36, 46); doc.setFontSize(10);
+  doc.text(`N° ${numero}`, W - 14, 18, { align: "right" });
+  doc.setFont("helvetica", "normal"); doc.text(`Date : ${dateFr(date)}`, W - 14, 23, { align: "right" });
+  return 38;
+}
+function piedPdf(doc) {
+  const R = S.reglages, n = doc.internal.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(90, 100, 105);
+    doc.text([R.entreprise, R.identifiant].filter(Boolean).join(" · "), 14, H - 8); doc.text(`Page ${i} / ${n}`, W - 14, H - 8, { align: "right" }); }
+}
+function blocTexte(doc, y, titre, texte) {
+  if (!texte || !texte.trim()) return y;
+  const lignes = doc.splitTextToSize(texte, doc.internal.pageSize.getWidth() - 28);
+  if (y + 10 + lignes.length * 4.6 > doc.internal.pageSize.getHeight() - 16) { doc.addPage(); y = 16; }
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(168, 85, 27); doc.text(titre, 14, y);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(19, 36, 46); doc.text(lignes, 14, y + 6);
+  return y + 8 + lignes.length * 4.6;
+}
+const styleTable = { theme: "grid", styles: { font: "helvetica", fontSize: 9, cellPadding: 2, textColor: [19, 36, 46], lineColor: [210, 220, 222] }, headStyles: { fillColor: [19, 36, 46], textColor: 255 }, margin: { left: 14, right: 14 } };
+function pdfRapport(r) {
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" }), c = S.cli[r.client] || {};
+  let y = enTetePdf(doc, "RAPPORT D'INTERVENTION", r.numero, r.date);
+  doc.autoTable({ ...styleTable, startY: y, theme: "plain", styles: { ...styleTable.styles, cellPadding: 1.2 }, columnStyles: { 0: { fontStyle: "bold", cellWidth: 34 }, 2: { fontStyle: "bold", cellWidth: 30 } },
+    body: [["Client / site", c.nom || "", "Intervention", r.type || ""], ["Contact", [c.contact, c.tel].filter(Boolean).join(" · "), "Domaines", (r.domaines || []).map(d => DOMAINES[d].nom).join(", ")], ["Adresse", c.adresse || "", "Technicien", r.technicien || ""], ["", "", "Horaires", [r.arrivee, r.depart].filter(Boolean).join(" - ")]] });
+  y = doc.lastAutoTable.finalY + 6;
+  y = blocTexte(doc, y, "Constat / problème signalé", r.constat);
+  const lignes = [];
+  (r.domaines || []).forEach(k => DOMAINES[k].check.forEach((p, i) => { const it = ((r.check || {})[k] || [])[i]; if (it && (it.etat || it.com)) lignes.push([DOMAINES[k].nom, p, it.etat || "", it.com || ""]); }));
+  if (lignes.length) {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(168, 85, 27); doc.text("Points de contrôle", 14, y);
+    doc.autoTable({ ...styleTable, startY: y + 3, head: [["Domaine", "Point contrôlé", "État", "Commentaire"]], body: lignes, columnStyles: { 0: { cellWidth: 32 }, 2: { cellWidth: 24 } },
+      didParseCell: h => { if (h.section === "body" && h.column.index === 2) { const v = h.cell.raw; h.cell.styles.fontStyle = "bold"; h.cell.styles.textColor = v === "OK" ? [44, 122, 75] : v === "Défaut" ? [184, 50, 42] : v === "À surveiller" ? [168, 106, 12] : [19, 36, 46]; } } });
+    y = doc.lastAutoTable.finalY + 6;
+  }
+  y = blocTexte(doc, y, "Travaux réalisés", r.travaux);
+  const pieces = (r.pieces || []).filter(p => p.des);
+  if (pieces.length) {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(168, 85, 27); doc.text("Pièces remplacées ou fournies", 14, y);
+    doc.autoTable({ ...styleTable, startY: y + 3, head: [["Désignation", "Qté"]], body: pieces.map(p => [p.des, p.qte]), columnStyles: { 1: { cellWidth: 20, halign: "right" } } });
+    y = doc.lastAutoTable.finalY + 6;
+  }
+  y = blocTexte(doc, y, "Recommandations", r.recommandations);
+  const H = doc.internal.pageSize.getHeight();
+  if ((r.photos || []).length) {
+    if (y + 60 > H - 16) { doc.addPage(); y = 16; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(168, 85, 27); doc.text("Photos", 14, y); y += 4;
+    r.photos.forEach((p, i) => { const x = 14 + (i % 2) * 92; if (i % 2 === 0 && i > 0) y += 66; if (y + 64 > H - 16) { doc.addPage(); y = 16; }
+      try { doc.addImage(p, "JPEG", x, y, 88, 62); } catch (e) {} });
+    y += 70;
+  }
+  if (y + 45 > H - 16) { doc.addPage(); y = 16; }
+  doc.setDrawColor(210, 220, 222); doc.rect(14, y, 88, 40); doc.rect(108, y, 88, 40);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(19, 36, 46);
+  doc.text("Le technicien", 17, y + 6); doc.text("Le client (bon pour accord)", 111, y + 6);
+  doc.setFont("helvetica", "normal"); doc.text(r.technicien || "", 17, y + 12); doc.text(r.signataire || "", 111, y + 12);
+  if (r.signature) { try { doc.addImage(r.signature, "PNG", 111, y + 14, 66, 22); } catch (e) {} }
+  piedPdf(doc); return doc;
+}
+function pdfDevis(d) {
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" }), c = S.cli[d.client] || {}, t = totauxDevis(d);
+  let y = enTetePdf(doc, "DEVIS", d.numero, d.date);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(19, 36, 46); doc.text("Client", 120, y);
+  doc.setFont("helvetica", "normal"); doc.text([c.nom, c.contact, c.tel, c.adresse].filter(Boolean), 120, y + 5);
+  doc.setFont("helvetica", "bold"); doc.text("Objet", 14, y); doc.setFont("helvetica", "normal"); doc.text(doc.splitTextToSize(d.objet || "", 96), 14, y + 5);
+  y += 28;
+  doc.autoTable({ ...styleTable, startY: y, head: [["Désignation", "Qté", "Prix unitaire", "Montant"]],
+    body: (d.lignes || []).filter(l => l.des || num(l.pu)).map(l => [l.des, num(l.qte), fcfa(num(l.pu)), fcfa(num(l.qte) * num(l.pu))]),
+    columnStyles: { 1: { halign: "right", cellWidth: 16 }, 2: { halign: "right", cellWidth: 34 }, 3: { halign: "right", cellWidth: 36 } } });
+  const tot = [["Total HT", fcfa(t.ht)]];
+  if (t.remise) tot.push([`Remise ${num(d.remise)} %`, "- " + fcfa(t.remise)], ["Net HT", fcfa(t.base)]);
+  tot.push([`TVA ${num(d.tva)} %`, fcfa(t.tva)], ["Total TTC", fcfa(t.ttc)]);
+  doc.autoTable({ ...styleTable, startY: doc.lastAutoTable.finalY + 2, theme: "plain", margin: { left: 110, right: 14 }, body: tot, columnStyles: { 1: { halign: "right" } },
+    didParseCell: h => { if (h.row.index === tot.length - 1) { h.cell.styles.fontStyle = "bold"; h.cell.styles.fontSize = 11; } } });
+  y = doc.lastAutoTable.finalY + 8;
+  y = blocTexte(doc, y, "Conditions", (d.conditions || "") + `\nValidité du devis : ${num(d.validite) || 30} jours.`);
+  const H = doc.internal.pageSize.getHeight();
+  if (y + 35 > H - 16) { doc.addPage(); y = 16; }
+  doc.setDrawColor(210, 220, 222); doc.rect(108, y, 88, 30);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.text("Bon pour accord (date, signature, cachet)", 111, y + 6);
+  piedPdf(doc); return doc;
+}
+async function telecharger(nom, data) {
+  if (!telecharge) {
+    // Hors de Claude (par exemple sur GitHub Pages) : téléchargement classique du navigateur
+    try {
+      const type = nom.endsWith(".pdf") ? "application/pdf" : nom.endsWith(".csv") ? "text/csv" : "application/json";
+      const url = URL.createObjectURL(new Blob([data], { type }));
+      const a = document.createElement("a"); a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      message("✓ Fichier prêt : " + nom);
+    } catch (e) { message("Téléchargement impossible sur cet appareil.", true); }
+    return;
+  }
+  try { await telecharge.save({ filename: nom, data }); message("✓ Fichier prêt : " + nom); }
+  catch (e) { message(e && e.code === "declined" ? "Téléchargement annulé." : e && e.code === "host_unavailable" ? "Cette application ne peut pas enregistrer de fichier ici : ouvre-la dans un navigateur." : "Téléchargement impossible pour le moment.", e && e.code !== "declined"); }
+}
+async function faireePdf() {
+  const b = etat.brouillon;
+  if (!window.jspdf) return message("Le module PDF n'a pas pu se charger (connexion internet ?).", true);
+  if (!b.client) return message("Choisis d'abord un client.", true);
+  const k = b.id.split("-")[0];
+  const doc = k === "rap" ? pdfRapport(b) : pdfDevis(b);
+  const nomFichier = `${b.numero} ${nomCli(b.client)}`.replace(/[^\w\- àâçéèêëîïôûùüÿ]/gi, "").replace(/\s+/g, " ").trim() + ".pdf";
+  await telecharger(nomFichier, doc.output("arraybuffer"));
+}
+
+// ---------------- Photos et signature ----------------
+function reduireImage(fichier) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), url = URL.createObjectURL(fichier);
+    img.onload = () => { const m = 900, r = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * r); c.height = Math.round(img.height * r); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.6)); };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(); };
+    img.src = url;
+  });
+}
+function initSignature() {
+  const c = $("#sig"); if (!c) return;
+  const ctx = c.getContext("2d"), b = etat.brouillon;
+  if (!ctx) return;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+  if (b.signature) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, c.width, c.height); im.src = b.signature; }
+  let trace = false;
+  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.onpointerdown = e => { trace = true; c.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); };
+  c.onpointermove = e => { if (!trace) return; const [x, y] = pos(e); ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.strokeStyle = "#13242e"; ctx.lineTo(x, y); ctx.stroke(); };
+  c.onpointerup = c.onpointercancel = () => { if (!trace) return; trace = false; b.signature = c.toDataURL("image/png"); };
+}
+
+// ---------------- Exemple, export, import ----------------
+async function exemple() {
+  const cli = { id: nid("cli"), nom: "Exemple — Banque Atlantique, Agence Plateau", contact: "M. Koné (responsable sécurité)", tel: "+225 07 00 00 00 00", email: "", adresse: "Plateau, Abidjan", notes: "Fiche d'exemple : tu peux la supprimer." };
+  await sauver(cli.id, cli);
+  const eqs = [["cctv", "Caméra dôme", "Hikvision", "DS-2CD2143G2-I", "192.168.1.64", "Hall d'accueil", "En service"], ["cctv", "NVR", "Hikvision", "DS-7608NI-K2", "192.168.1.10", "Local technique", "À surveiller"], ["acces", "Lecteur de badge", "ZKTeco", "ProCapture", "", "Porte salle des coffres", "En service"], ["alarme", "Centrale", "Paradox", "MG5050", "", "Local technique", "En panne"]];
+  for (const [domaine, type, marque, modele, ip, emplacement, et] of eqs) { const e = { id: nid("eq"), client: cli.id, domaine, type, marque, modele, serie: "", ip, emplacement, installation: "", garantie: "", etat: et, notes: "" }; await sauver(e.id, e); }
+  const r = { id: nid("rap"), numero: prochainNumero("rap", "RI"), date: today(), client: cli.id, type: "Maintenance préventive", technicien: S.reglages.technicien || "Technicien", arrivee: "08:30", depart: "11:45", statut: "Terminé", domaines: ["cctv", "alarme"],
+    check: { cctv: [{ etat: "OK", com: "" }, { etat: "OK", com: "" }, { etat: "À surveiller", com: "Conservation de 18 jours au lieu de 30" }, { etat: "Défaut", com: "HDD 2 en erreur SMART" }], alarme: [{ etat: "Défaut", com: "Centrale ne communique plus" }, { etat: "OK", com: "" }] },
+    constat: "Visite trimestrielle. Le client signale que l'alarme ne transmet plus les alertes.", travaux: "Nettoyage des 12 caméras. Contrôle des enregistrements. Diagnostic de la centrale d'alarme.", pieces: [{ des: "Batterie 12 V 7 Ah", qte: 1 }], recommandations: "Remplacer le disque dur 2 du NVR (4 To). Remplacer la centrale d'alarme.", photos: [], signature: "", signataire: "M. Koné" };
+  await sauver(r.id, r);
+  const d = { id: nid("dev"), numero: prochainNumero("dev", "DV"), date: today(), validite: 30, client: cli.id, objet: "Remplacement du disque dur NVR et de la centrale d'alarme", statut: "Envoyé",
+    lignes: [{ des: "Disque dur surveillance 4 To", qte: 1, pu: 95000 }, { des: "Centrale d'alarme Paradox MG5050", qte: 1, pu: 185000 }, { des: "Main-d'œuvre installation et paramétrage", qte: 1, pu: 60000 }], remise: 0, tva: 18, conditions: S.reglages.conditions };
+  await sauver(d.id, d);
+  rendre();
+}
+async function exportCsv() {
+  const l = filtrer(liste("eq"), [e => e.type, e => e.marque, e => e.modele, e => e.serie, e => e.ip, e => e.emplacement]);
+  const cols = ["Client", "Domaine", "Type", "Marque", "Modèle", "N° de série", "IP", "Emplacement", "Installation", "Fin de garantie", "État", "Notes"];
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = "﻿" + [cols.map(q).join(";")].concat(l.map(e => [nomCli(e.client), DOMAINES[e.domaine] ? DOMAINES[e.domaine].nom : "", e.type, e.marque, e.modele, e.serie, e.ip, e.emplacement, dateFr(e.installation), dateFr(e.garantie), e.etat, e.notes].map(q).join(";"))).join("\r\n");
+  await telecharger(`Inventaire ${today()}.csv`, csv);
+}
+async function exportJson() {
+  const all = { reglages: S.reglages };
+  ["cli", "eq", "rap", "dev"].forEach(k => Object.assign(all, S[k]));
+  await telecharger(`Sauvegarde Secu Terrain ${today()}.json`, JSON.stringify(all));
+}
+async function importJson(fichier) {
+  try {
+    const d = JSON.parse(await fichier.text()); let n = 0;
+    for (const [id, v] of Object.entries(d)) { if (id === "reglages" || /^(cli|eq|rap|dev)-/.test(id)) { if (v && typeof v === "object") { await sauver(id, v); n++; } } }
+    message(`✓ ${n} fiche(s) importée(s).`); rendreEntete();
+  } catch (e) { message("Ce fichier n'est pas une sauvegarde valide.", true); }
+}
+
+// ---------------- Événements ----------------
+const ACT = {
+  vue: b => { etat.vue = b.dataset.v; etat.brouillon = null; etat.msg = ""; if (b.dataset.v !== "reglages") etat.filtre = { q: "", cli: "", dom: "" }; rendre(); window.scrollTo(0, 0); },
+  nouveau: b => nouveau(b.dataset.k),
+  ouvrir: b => ouvrir(b.dataset.id),
+  enregistrer, annuler: retour,
+  supprimer: async () => { const b = etat.brouillon; if (b.id.startsWith("cli-") && liste("eq").concat(liste("rap"), liste("dev")).some(x => x.client === b.id)) return message("Ce client a encore des équipements, rapports ou devis : supprime-les d'abord.", true);
+    const btn = document.querySelector('[data-act="supprimer"]'); if (btn.dataset.ok !== "1") { btn.dataset.ok = "1"; btn.textContent = "Confirmer la suppression"; return; }
+    await supprimer(b.id); retour(); },
+  pdf: faireePdf,
+  domaine: b => { const d = etat.brouillon.domaines; const k = b.dataset.k; const i = d.indexOf(k); if (i >= 0) d.splice(i, 1); else d.push(k); rendre(); },
+  plusPiece: () => { etat.brouillon.pieces.push({ des: "", qte: 1 }); rendre(); },
+  moinsPiece: b => { etat.brouillon.pieces.splice(+b.dataset.i, 1); rendre(); },
+  plusLigne: () => { etat.brouillon.lignes.push({ des: "", qte: 1, pu: "" }); rendre(); const l = document.querySelectorAll('[data-prix]'); if (l.length) l[l.length - 1].focus(); },
+  moinsLigne: b => { etat.brouillon.lignes.splice(+b.dataset.i, 1); rendre(); },
+  photo: () => $("#filePhoto").click(),
+  moinsPhoto: b => { etat.brouillon.photos.splice(+b.dataset.i, 1); rendre(); },
+  effacerSig: () => { etat.brouillon.signature = ""; initSignature(); },
+  exemple, csv: exportCsv, exportJson, importJson: () => $("#fileImport").click()
+};
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b) return; e.preventDefault(); const f = ACT[b.dataset.act]; if (f) f(b); });
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (el.dataset.filtre) { etat.filtre[el.dataset.filtre] = el.value; const pos = el.selectionStart; rendre(); const n = document.getElementById(el.id); if (n) { n.focus(); if (pos != null && n.setSelectionRange) try { n.setSelectionRange(pos, pos); } catch (x) {} } return; }
+  if (!el.dataset.bind || !etat.brouillon) return;
+  setChemin(etat.brouillon, el.dataset.bind, el.value);
+  if (el.dataset.prix !== undefined) { const prec = liste("dev").flatMap(d => d.lignes || []).reverse().find(l => l.des === el.value && num(l.pu)); const l = etat.brouillon.lignes[+el.dataset.prix]; if (prec && !num(l.pu)) { l.pu = prec.pu; const pu = document.getElementById("l-p-" + el.dataset.prix); if (pu) pu.value = prec.pu; } }
+  if (el.dataset.calc !== undefined || el.dataset.prix !== undefined) { const t = $("#totaux"); if (t) t.innerHTML = htmlTotaux(etat.brouillon); }
+  if (el.dataset.refaire) rendre();
+});
+$("#filePhoto").addEventListener("change", async e => {
+  const b = etat.brouillon; if (!b) return;
+  for (const f of [...e.target.files]) { if (b.photos.length >= 4) break; try { b.photos.push(await reduireImage(f)); } catch (x) {} }
+  e.target.value = ""; rendre();
+  if (JSON.stringify(b).length > 240000) message("Attention : la fiche devient trop lourde. Retire une photo avant d'enregistrer.", true);
+});
+$("#fileImport").addEventListener("change", e => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ""; });
+
+// ---------------- Démarrage ----------------
+rendreEntete();
+demarrerStockage();
+(async () => { try { telecharge = window.claude && window.claude.use ? await window.claude.use("downloads") : null; } catch (e) { telecharge = null; } })();
+}
+</script>
+</body>
+</html>
